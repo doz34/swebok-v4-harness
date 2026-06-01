@@ -1,0 +1,67 @@
+SWEBOK v4 HARNESS DOCUMENTATION
+================================
+Version: 1.4.1
+Date: 2026-06-01
+Status: PRODUCTION-READY (audit round 2 complete)
+
+CHANGELOG:
+----------
+1.4.1 - Audit round 2 fixes (2026-06-01)
+      - FIXED AOV anti-loop: now reads aov_iterations from SQLite (was reading
+        the deprecated .swebok_state YAML which never exists, so the anti-loop
+        was permanently disabled)
+      - FIXED FAIL-SECURE: phase-guard.sh and bash-guard.sh now exit 1 on
+        malformed/empty JSON instead of silently allowing the action
+      - FIXED export_state(): NameError because yaml was used without import
+        (rewrote to use json; no external dep)
+      - REFACTORED 9 scripts that still referenced the deprecated .swebok_state
+        YAML to read from .swebok_state.db via state_engine.py
+      - ADDED P5 destructive command block (rm -rf, DROP TABLE blocked in P5)
+      - ADDED schema version check: refuses to read a DB from a newer schema
+      - ADDED ANTI-ROT enforcement: increment_tool_calls + should_run_continuity
+        (auto-incremented by hooks; dispatcher reads should_run_continuity)
+      - REPLACED adversarial_log JSON blob with proper append-only table
+        (queryable via state_engine.py query_adversarial)
+      - STRIPPED line-count claims from docs (drift was inevitable)
+      - REMOVED .swebok_state.lock (dead code; SQLite WAL handles concurrency)
+      - ARCHIVED research/ (5.1 MB, 36 files, zero consumers)
+
+1.4.0 - Zero Defect Pass (2026-06-01)
+      - FIXED state_engine.py:117-120 (add BEGIN EXCLUSIVE for simple top-level set)
+      - FIXED bash_scanner.py:50-55 (add block_paths for P9 /src/ /lib/)
+      - FIXED bash_scanner.py:186-193 (add P9 path blocking enforcement)
+      - FIXED act-observe-verify.sh:122-125 (valid XML with <MCP_CALLS> root)
+      - FIXED CLAUDE.md:28 (16/16 PASS), LAW 6 (multiagent return path)
+      - FIXED ARCHITECTURE.md:134 (1.4.0), removed state_utils.sh/dsl_parser.sh refs
+      - FIXED DSL.md:86 (1.4.0), DSL_SPEC.md:83-99 (removed dead refs)
+      - ADDED dsl_engine.py strict validation (DSL_FORMAT_ERROR for missing critical fields)
+      - ADDED tests 11-16 (P3/P5/P9 coverage, DSL strict, RAG validation)
+      - REMOVED dead import yaml in state_engine.py:337
+      - UPDATED tests/adversarial-test.sh to 16/16 PASS (consolidated validate-rag.py)
+
+1.3.0 - YAML Purge + P9 + MCP/Multiagent Bridge (2026-06-01)
+      - ELIMINATED dual state: .swebok_state YAML removed
+      - MODIFIED bootstrap.sh to create SQLite ONLY
+      - MODIFIED hooks to use STATE_DB instead of STATE_FILE
+      - ADDED export_state() function for human debugging
+      - ADDED P9 (Retirement) phase support
+      - ADDED MCP BRIDGE law (LAW 5) in CLAUDE.md
+      - ADDED MULTIAGENT BRIDGE law (LAW 6) in CLAUDE.md
+      - ADDED <MULTIAGENT_LAUNCH.../> XML output in adversarial-gate.sh
+      - FIXED P5 mkdir regex to block /tmp/src
+
+1.2.0 - Radical simplification (SMALLER DELTA) (2026-06-01)
+      - DELETED dsl_parser.sh (dead code)
+      - DELETED obsolete root-level ARCHITECTURE*.md files
+      - DELETED obsolete root-level ADVERSARIAL*.md files
+      - Total lib reduction: 9129 → 843 (-91%)
+      - docs/v1/ is ONLY authoritative source
+
+1.1.0 - Simplified architecture (2026-06-01)
+      - Replaced YAML+flock with SQLite WAL
+      - Handles mono AND multi-session natively
+      - Removed stale-lock recovery hack
+      - State engine: 418 → ~200
+
+1.0.0 - Initial consolidated documentation (earlier)
+      - Created unified docs/v1/ structure

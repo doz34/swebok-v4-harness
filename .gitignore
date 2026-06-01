@@ -1,0 +1,69 @@
+# ============================================================================
+# SWEBOK v4 Harness — .gitignore
+# ============================================================================
+
+# --- Runtime state (never commit) -----------------------------------------
+.swebok_state.db
+.swebok_state.db-wal
+.swebok_state.db-shm
+.swebok_state.db.bak.*
+.swebok_state.db.corrupt.*
+.swebok_state.db.pre-rebuild.*
+.swebok_state.db.attackbackup
+.swebok_state.db.backup
+.audit_key
+.aov_pending*
+
+# --- Local Claude Code wiring (developer-specific absolute paths) ---------
+.claude/settings.json
+.claude/settings.local.json
+.claude/state.db
+.claude/state.db-*
+.claude/context/
+# A scrubbed template lives at .claude/settings.template.json
+
+# --- Knowledge bases / corpus (large, externally sourced material) --------
+corpus/
+knowledge/
+
+# --- Backup archives ------------------------------------------------------
+*.tar.gz
+*.tgz
+*.zip
+swebok-v4-harness-backup-*
+
+# --- Test artifacts -------------------------------------------------------
+/tmp/swebok_*
+*.tmp
+*.bak
+_t83_incr.out
+test-output-*.log
+
+# --- Python caches --------------------------------------------------------
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- IDE / editor ---------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- macOS / Windows ------------------------------------------------------
+.DS_Store
+Thumbs.db
+
+# --- Archived / deprecated content ----------------------------------------
+.archive/
+
+# --- Design caches --------------------------------------------------------
+.ai/docs/cache/
+
+# --- Misc local debris ----------------------------------------------------
+/tmp_*
+*.out

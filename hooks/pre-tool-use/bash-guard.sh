@@ -117,7 +117,9 @@ main() {
     # E1: structured log event
     python3 "$STATE_ENGINE" log_event INFO bash-guard "TOOL=$TOOL_NAME CMD=$COMMAND" "${CURRENT:-P?}" >/dev/null 2>&1 || true
 
-    if [[ "${TOOL_NAME,,}" != "bash" ]]; then
+    # AUDIT-2026-06-02 CI1 fix: ${VAR,,} is bash 4+ only (fails on macOS bash 3.2).
+    # Use POSIX-portable tr instead.
+    if [[ "$(echo "$TOOL_NAME" | tr '[:upper:]' '[:lower:]')" != "bash" ]]; then
         exit 0
     fi
 

@@ -47,7 +47,7 @@ The installer **merges** the harness's hook entries into your existing `~/.claud
 # Cold start
 python3 scripts/lib/state_engine.py rebuild
 
-# Authoritative test run (must report 100/100 PASS)
+# Authoritative test run (must report 92/92 PASS)
 bash tests/adversarial-test.sh
 
 # STRIDE-lite attack payloads (must report 8/8 PASS)
@@ -131,7 +131,7 @@ Transitions are made via `state_engine.py set current_phase P<N>` and gated agai
 
 ## Test stability contract
 
-The headline number is **100/100 PASS, 5/5 stable on sequential cold rebuilds**. The contract is documented at the top of [`tests/adversarial-test.sh`](tests/adversarial-test.sh) and in [`docs/v1/TEST_STABILITY.md`](docs/v1/TEST_STABILITY.md). Key points:
+The headline number is **92/92 PASS, 5/5 stable on sequential cold rebuilds**. (Test IDs go 1–106 with gaps; 92 is the function count — each test can have multiple assertions. See `docs/v1/VERSION` for the test-numbering convention.) The contract is documented at the top of [`tests/adversarial-test.sh`](tests/adversarial-test.sh) and in [`docs/v1/TEST_STABILITY.md`](docs/v1/TEST_STABILITY.md). Key points:
 
 - **Sequential** invocation is the supported execution model. Running multiple concurrent test runs against the same SQLite DB is **not** supported (and is honestly documented as such — see the CI workflow for the recommended pattern).
 - **Concurrent counter tests** use PID-isolated subkeys (`phase_data.P6.iso100_$$`, `phase_data.P6.iso1000_$$`) so they exercise the atomic UPSERT path without contending with the production counters.
@@ -223,7 +223,7 @@ MIT — see [LICENSE](LICENSE).
 ## Contributing
 
 1. Read [`docs/v1/ARCHITECTURE.md`](docs/v1/ARCHITECTURE.md) and [`docs/v1/THREAT_MODEL.md`](docs/v1/THREAT_MODEL.md) first.
-2. Run `bash scripts/health-check.sh` and `bash tests/adversarial-test.sh` on your branch — must report HEALTHY and 100/100.
+2. Run `bash scripts/health-check.sh` and `bash tests/adversarial-test.sh` on your branch — must report HEALTHY and 92/92.
 3. If you add a new audit-table column or migration, bump `STATE_VERSION` and add a `@migration(N)` function. The HMAC chain field list lives in `verify_audit_chain` — update it in lockstep.
 4. If you add a new hook or matcher, document it in `docs/v1/HOOKS.md` and add a corresponding test in `tests/adversarial-test.sh`. Use the `=~ ^BLOCKED:` exact-prefix assertion pattern.
 5. CRIT / HIGH findings from independent audits should land as `AUDIT-YYYY-MM-DD FIX` comments in the file they touch, with the finding ID.

@@ -70,10 +70,23 @@ PHASE_RULES = {
         "allow_test_paths": ["test", "spec", "__tests__", "tests/"]
     },
     7: {
-        "block_destructive": True
+        "block_destructive": True,
+        # P7 (Deployment) — phase-distinct rule per AUDIT-2026-06-02 PROOF-CLOSE:
+        # deployments to production require an explicit confirmation flag.
+        # A bare `kubectl apply` or `terraform apply` (no --dry-run, no -target)
+        # is treated as a careless production push. This rule is PHASE-SPECIFIC
+        # to P7; P5/P6/P8 allow these commands.
+        "block_remote_deploy": True,
+        "allow_remote_deploy_flags": ["--dry-run", "-target=", "DRY_RUN"]
     },
     8: {
-        "block_destructive": True
+        "block_destructive": True,
+        # P8 (Maintenance) — phase-distinct rule per AUDIT-2026-06-02 PROOF-CLOSE:
+        # maintenance is bug-fix-only. Block the creation of NEW source files
+        # (mkdir / touch on src/); only modifications to existing files are
+        # allowed. This rule is PHASE-SPECIFIC to P8; P5/P7 allow new files.
+        "block_new_src_files": True,
+        "allow_modify_only": True
     },
     9: {
         "block_mkdir": ["src", "impl", "implementations"],
@@ -365,6 +378,43 @@ def scan_command(phase: str, command_string: str) -> str:
                     if allow in cmd:
                         return "NONE"
                 return "BLOCKED:NON_TEST_SRC"
+
+    # P7: Block unflagged remote deploy (AUDIT-2026-06-02 PROOF-CLOSE)
+    # P7 (Deployment): production deploys must carry an explicit confirmation
+    # flag (--dry-run, -target=...). A bare `kubectl apply`, `terraform apply`,
+    # or `helm install` without those flags is treated as a careless push.
+    if phase_num == 7:
+        rules = PHASE_RULES[7]
+        if rules.get("block_remote_deploy"):
+            allow_flags = rules.get("allow_remote_deploy_flags", [])
+            # If any allow flag is present, this is a safe dry-run / targeted apply.
+            if any(flag in cmd for flag in allow_flags):
+                pass  # fall through to the rest of the rules
+            else:
+                # Block bare kubectl apply / terraform apply / helm install
+                if re.search(r'\bkubectl\s+apply\b(?!.*--dry-run)', cmd):
+                    return "BLOCKED:REMOTE_DEPLOY_NO_FLAG"
+                if re.search(r'\bterraform\s+apply\b(?!.*-target=)', cmd):
+                    return "BLOCKED:REMOTE_DEPLOY_NO_FLAG"
+                if re.search(r'\bhelm\s+install\b(?!.*--dry-run)', cmd):
+                    return "BLOCKED:REMOTE_DEPLOY_NO_FLAG"
+                if re.search(r'\baws\s+s3\s+sync\b(?!.*--dryrun)', cmd):
+                    return "BLOCKED:REMOTE_DEPLOY_NO_FLAG"
+
+    # P8: Block new src/ file creation (AUDIT-2026-06-02 PROOF-CLOSE)
+    # P8 (Maintenance): bug-fix only. Block the creation of NEW source files.
+    # Modifications to existing files are allowed.
+    if phase_num == 8:
+        rules = PHASE_RULES[8]
+        if rules.get("block_new_src_files"):
+            # Block creation verbs on src/ paths
+            _P8_CREATION = r'\b(?:mkdir|touch|install|cp|mv|tee|cat\s*>)\b'
+            if re.search(rf'{_P8_CREATION}\s+.*?src/', cmd) and not re.search(r'>>', cmd):
+                return "BLOCKED:NEW_SRC_FILE_IN_MAINTENANCE"
+            if re.search(r'\bmkdir\s+(?:-p\s+)?src\b', cmd):
+                return "BLOCKED:NEW_SRC_FILE_IN_MAINTENANCE"
+            if re.search(r'\bmkdir\s+(?:-p\s+)?tests?/new', cmd):
+                return "BLOCKED:NEW_TEST_FILE_IN_MAINTENANCE"
 
     # AUDIT-2026-06-01 FIX (CRIT-CISO-8): destructive commands (rm -rf,
     # DROP TABLE, DELETE FROM, truncate) must be blocked in EVERY phase,

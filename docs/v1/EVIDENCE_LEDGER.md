@@ -78,6 +78,28 @@ The regression at ITER 6-7 is a methodological finding: **parallel council audit
 | 2026-06-02 | STRIDE-Rep-1 (BEFORE UPDATE) | WAL-mode write regression; detection-on-tamper via HMAC is the v1 contract | If the SQLite WAL semantics around UPDATE triggers improve OR if an alternative tamper-evidence mechanism is needed |
 | 2026-06-02 | KARPATHY-5 (multi-model) | v1 single-model by design (AUDIT_CYCLE.md §"Multi-model collaboration") | When the user opts in via `SWEBOK_SECONDARY_LLM` |
 | 2026-06-02 | G.4 (hyperagents auto-evolution loop) | Risk > S-grade benefit; requires fitness contract | v2.0 — when the contract is designed |
+| 2026-06-02 | PRB-AGG-1 (aggregation policy) | Council aggregation contract (worst-severity wins / any FAIL → FAIL) is documented in CLAUDE.md L6.1 but not codified in the harness as a deterministic merge. Current state: dispatcher-policy. | If a 2-council disagreement is observed in production or if a non-Claude dispatcher is introduced |
+| 2026-06-02 | PRB-SEQ-1 (sequential vs parallel) | AUDIT_CYCLE mandates sequential council runs. The new bridge JSONL does not encode ordering; dispatcher is free to spawn 4 agents in parallel. | When a real council audit is run end-to-end and ordering becomes observable |
+| 2026-06-02 | PRB-TMI-1 (council reads untrusted state) | CISO/Architect prompts ask reviewers to read `export_state` + `query_adversarial 50`, but threat model says adversarial model can INSERT into `.swebok_state.db`. No HMAC verify on the read path. | When a real council audit must trust its own read inputs |
+
+---
+
+## PR-B findings ledger (2026-06-02 council review of G.3 council bridge)
+
+| Date | ID | Source | One-line finding | Evidence cmd | Fix sha | Verification cmd | Status |
+|---|---|---|---|---|---|---|---|
+| 2026-06-02 | F-001 (CRIT convergence) | CISO+QA+DevOps council | `2>/dev/null \| grep -E '^\{' \|\| true` silently swallows launcher crashes | `bash scripts/adversarial-gate.sh --council P5 P6; echo $?` | 94394a3 | Test 97 PASS | RESOLVED |
+| 2026-06-02 | F-02 (Architect CRIT) | Architect council | Single-owner envelope contract violated: gate emitted XML inline | `grep -n MULTIAGENT_LAUNCH scripts/*.sh` | 94394a3 | `emit-envelope` task added | RESOLVED |
+| 2026-06-02 | F-03 (Architect CRIT) | Architect council | CLAUDE.md Law 6 dispatcher contract still 2-agent | `grep -n "nexus-defender" CLAUDE.md` | 94394a3 | Law 6.1 added | RESOLVED |
+| 2026-06-02 | F-DO-01 (DevOps CRIT) | DevOps council | Zero tests for new --council path | `bash tests/adversarial-test.sh \| tail -3` | 94394a3 | Tests 97-100 PASS | RESOLVED |
+| 2026-06-02 | F-04 (Architect HIGH) | Architect+DevOps | P10/P11 phase_num silently truncates to P1 | `bash scripts/multiagent-launcher.sh emit-envelope P10 P11` | 94394a3 | Test 100 PASS, output `KA-10+KA-11` | RESOLVED |
+| 2026-06-02 | INJ-1 (CISO HIGH) | CISO council | FROM_P/TO_P injected verbatim into 4 reviewer prompts | `bash scripts/adversarial-gate.sh --council 'P5; rm -rf /' P6; echo $?` | 94394a3 | Test 99 PASS, exits 1 | RESOLVED |
+| 2026-06-02 | F-DO-02 (DevOps HIGH) | DevOps council | MULTIAGENT_BRIDGE_ENABLED not exposed via installer | `grep MULTIAGENT_BRIDGE_ENABLED install-harness.sh` | 94394a3 | line 130, 174 | RESOLVED |
+| 2026-06-02 | F-DO-03 (DevOps HIGH) | DevOps council | OPERATIONS.md missing council bridge runbook | `grep "## 12" docs/v1/OPERATIONS.md` | 94394a3 | line 181 | RESOLVED |
+| 2026-06-02 | F-DO-04 (DevOps HIGH) | DevOps council | CI matrix never exercises --council | (covered by Tests 97-100) | 94394a3 | Tests 97-100 in adversarial-test.sh | RESOLVED |
+| 2026-06-02 | F-DO-05 (DevOps MED) | DevOps council | THREAT_MODEL A6 fixture row mislabeled under A8 | `grep -A1 "Adversarial gate is" docs/v1/THREAT_MODEL.md` | 94394a3 | row now in A6/A7 section | RESOLVED |
+| 2026-06-02 | F-DO-08 (DevOps MED) | DevOps council | Launcher had `set -e` only, not `set -euo pipefail` | `head -10 scripts/multiagent-launcher.sh` | 94394a3 | `set -euo pipefail` line 9 | RESOLVED |
+| 2026-06-02 | F-DO-06 (DevOps MED) | DevOps council | log_dsl to STDOUT polluted envelope | `bash scripts/multiagent-launcher.sh emit-prompts P5 P6 2>/dev/null` | 94394a3 | clean JSONL on STDOUT | RESOLVED |
 
 ---
 

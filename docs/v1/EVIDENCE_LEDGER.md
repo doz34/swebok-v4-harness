@@ -26,7 +26,7 @@ Each row links one audit finding to its fix and to a re-runnable verification co
 | Date | ID | Source | Finding (1-line) | Evidence cmd | Fix commit | Verification cmd | Status |
 |---|---|---|---|---|---|---|---|
 | 2026-06-01 | CRIT-1 | independent council (CISO) | Circuit breaker fail-OPEN: 3 blocks → `exit 0` (5-min override window) | `grep -n 'activate_override' hooks/pre-tool-use/phase-guard.sh` (before) | initial release `97b5457` | `grep -n 'exit 1' hooks/pre-tool-use/phase-guard.sh:325` | FIXED |
-| 2026-06-01 | CRIT-2 | independent council (Architect) | `adversarial-gate.sh` is a hardcoded RED/BLUE fixture per phase | `bash scripts/adversarial-gate.sh P5 P6` (returns canned strings) | initial release + honesty banner; full close-out targeted at v1.3 (ADR-003) | `head -25 scripts/adversarial-gate.sh \| grep HONESTY` | DOCUMENTED (honesty banner); IN PROGRESS (v1.3 council bridge) |
+| 2026-06-01 | CRIT-2 | independent council (Architect) | `adversarial-gate.sh` is a hardcoded RED/BLUE fixture per phase | `bash scripts/adversarial-gate.sh P5 P6` (returns canned strings) | initial release + honesty banner; full close-out in v1.5.0 (commit 94394a3, ADR-003) | `head -25 scripts/adversarial-gate.sh \| grep HONESTY` and `bash scripts/adversarial-gate.sh --council P5 P6; echo $?` (= 99) | CLOSED (v1.5.0, opt-in council bridge) |
 | 2026-06-01 | CRIT-3 | independent council (Architect) | Append-only audit log "enforced by honesty" — same module DROPs the trigger | `grep -n DROP TRIGGER scripts/lib/state_engine.py` | `97b5457` + HMAC chain in ITER5 | `python3 scripts/lib/state_engine.py verify_audit_chain` (tamper detected with exit 1) | FIXED (HMAC chain, detection-only — see SECURITY.md item 5) |
 | 2026-06-01 | CRIT-4 | own stress test | `auto-verify.sh` crashed on every PostToolUse (`$2` unbound) | `echo '{}' \| bash hooks/post-tool-use/auto-verify.sh; echo $?` (was 1) | `97b5457` | `echo '{}' \| bash hooks/post-tool-use/auto-verify.sh; echo $?` (now 0) | FIXED |
 | 2026-06-01 | CRIT-5 | independent council (CISO) | `rm -rf /` and other destructive commands not blocked outside P5/P7/P8 | `python3 -c "import sys; sys.path.insert(0,'scripts/lib'); from bash_scanner import scan_command; print(scan_command('P3', 'rm -rf /'))"` (was NONE) | `97b5457` | Same cmd (now `BLOCKED:DESTRUCTIVE`) | FIXED |
@@ -49,6 +49,7 @@ Each row links one audit finding to its fix and to a re-runnable verification co
 | 2026-06-02 | STRIDE-Rep-1 | independent council (CISO) | Audit tables have `BEFORE DELETE` but no `BEFORE UPDATE` triggers | attempted in ITER5; reverted | NOT_FIXED — WAL high-frequency write regression caused REINDEX failure | `verify_audit_chain` provides detection-on-tamper (not prevention) | DEFERRED (documented OUT-OF-SCOPE in THREAT_MODEL.md; HMAC chain provides detection) |
 | 2026-06-02 | DOCS-1 | own | `state_engine.py` "1180 LOC" claim in ADR-001 drifted to 1296 LOC | `wc -l scripts/lib/state_engine.py` vs ADR claim | `b56d6ba` | ADR-001 updated to ~1296 LOC | FIXED |
 | 2026-06-02 | DOCS-2 | own | `CLAUDE.md` test count "47/47 PASS" stale; actual 94 tests | `bash tests/adversarial-test.sh \| tail -1` | `97b5457` | CLAUDE.md now says "94/94 PASS, 5/5 stable" | FIXED |
+| 2026-06-02 | DOCS-3 (PR-B) | own | Test count "94/94" stale in README/CLAUDE.md/ADR-001/ADR-003 after v1.5.0 added Tests 97-100; VERSION file existed but was 1.4.1 (not 1.5.0) | `grep -rn "94/94" --include="*.md" .` | (this commit) | All 5 docs updated to 100/100; VERSION bumped 1.4.1 → 1.5.0 with PR-B changelog entry | FIXED |
 
 ---
 
@@ -74,7 +75,7 @@ The regression at ITER 6-7 is a methodological finding: **parallel council audit
 | Date | ID | Why deferred | Trigger to revisit |
 |---|---|---|---|
 | 2026-06-01 | CRIT-8 (bash-guard false positives) | String scanner ≠ parser; fixing requires shell-parser library (bashlex / `shlex` AST walk) | If false-positive rate is reported by downstream users |
-| 2026-06-01 | HIGH-9 (phase rules duplicated) | Architectural debt; ADR-002 candidate for v1.3+ | If a phase rule drift is observed (CI doc-lint) |
+| 2026-06-01 | HIGH-9 (phase rules duplicated) | Architectural debt; ADR-002 candidate for v1.6+ | If a phase rule drift is observed (CI doc-lint) |
 | 2026-06-02 | STRIDE-Rep-1 (BEFORE UPDATE) | WAL-mode write regression; detection-on-tamper via HMAC is the v1 contract | If the SQLite WAL semantics around UPDATE triggers improve OR if an alternative tamper-evidence mechanism is needed |
 | 2026-06-02 | KARPATHY-5 (multi-model) | v1 single-model by design (AUDIT_CYCLE.md §"Multi-model collaboration") | When the user opts in via `SWEBOK_SECONDARY_LLM` |
 | 2026-06-02 | G.4 (hyperagents auto-evolution loop) | Risk > S-grade benefit; requires fitness contract | v2.0 — when the contract is designed |

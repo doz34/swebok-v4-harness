@@ -47,7 +47,7 @@ The installer **merges** the harness's hook entries into your existing `~/.claud
 # Cold start
 python3 scripts/lib/state_engine.py rebuild
 
-# Authoritative test run (must report 94/94 PASS)
+# Authoritative test run (must report 100/100 PASS)
 bash tests/adversarial-test.sh
 
 # STRIDE-lite attack payloads (must report 8/8 PASS)
@@ -131,11 +131,29 @@ Transitions are made via `state_engine.py set current_phase P<N>` and gated agai
 
 ## Test stability contract
 
-The headline number is **94/94 PASS, 5/5 stable on sequential cold rebuilds**. The contract is documented at the top of [`tests/adversarial-test.sh`](tests/adversarial-test.sh) and in [`docs/v1/TEST_STABILITY.md`](docs/v1/TEST_STABILITY.md). Key points:
+The headline number is **100/100 PASS, 5/5 stable on sequential cold rebuilds**. The contract is documented at the top of [`tests/adversarial-test.sh`](tests/adversarial-test.sh) and in [`docs/v1/TEST_STABILITY.md`](docs/v1/TEST_STABILITY.md). Key points:
 
 - **Sequential** invocation is the supported execution model. Running multiple concurrent test runs against the same SQLite DB is **not** supported (and is honestly documented as such — see the CI workflow for the recommended pattern).
 - **Concurrent counter tests** use PID-isolated subkeys (`phase_data.P6.iso100_$$`, `phase_data.P6.iso1000_$$`) so they exercise the atomic UPSERT path without contending with the production counters.
 - **Per-project state DB**: `_resolve_state_db()` honors `$SWEBOK_STATE_DB` first, then `<git_project_root>/.swebok_state.db`, then a single-project fallback. Run the harness against multiple projects and the state is automatically isolated per project.
+
+## Opt-in: real council bridge (v1.3)
+
+By default, `adversarial-gate.sh` runs in **fixture mode** (canned RED/BLUE DSL per phase) so unit tests, CI, and local dev are deterministic. To run a **real** adversarial review that spawns 4 independent reviewer agents (`nexus-ciso`, `nexus-qa-lead`, `nexus-architect`, `nexus-devops-lead`) through the dispatcher:
+
+```bash
+export MULTIAGENT_BRIDGE_ENABLED=1
+bash scripts/adversarial-gate.sh --council P5 P6
+# → exit 99, single <MULTIAGENT_LAUNCH gate="P5_EXIT" target="P6">…</MULTIAGENT_LAUNCH>
+# → dispatcher reads each JSONL line, invokes the Agent tool with the named
+#   subagent_type, collects each agent's DSL, re-invokes with --judge-only.
+```
+
+**Cost**: ~40k output tokens per gate transition (4 reviewers × ~10k each). A full SDLC run (5 transitions) is ~200k tokens. For comparison, the harness's D→S journey consumed ~18M tokens.
+
+**Contract** (single-owner): `multiagent-launcher.sh emit-envelope` owns the WHOLE `<MULTIAGENT_LAUNCH>` envelope (wrapper + JSONL body + close tag). The gate just calls it. See `CLAUDE.md` Law 6.1 and [`docs/v1/ADR-003-multiagent-bridge.md`](docs/v1/ADR-003-multiagent-bridge.md).
+
+**Runbook**: [`docs/v1/OPERATIONS.md`](docs/v1/OPERATIONS.md) §12 covers enable / invoke / what-happens / cost / WARN / rollback.
 
 ## Security posture
 
@@ -205,7 +223,7 @@ MIT — see [LICENSE](LICENSE).
 ## Contributing
 
 1. Read [`docs/v1/ARCHITECTURE.md`](docs/v1/ARCHITECTURE.md) and [`docs/v1/THREAT_MODEL.md`](docs/v1/THREAT_MODEL.md) first.
-2. Run `bash scripts/health-check.sh` and `bash tests/adversarial-test.sh` on your branch — must report HEALTHY and 94/94.
+2. Run `bash scripts/health-check.sh` and `bash tests/adversarial-test.sh` on your branch — must report HEALTHY and 100/100.
 3. If you add a new audit-table column or migration, bump `STATE_VERSION` and add a `@migration(N)` function. The HMAC chain field list lives in `verify_audit_chain` — update it in lockstep.
 4. If you add a new hook or matcher, document it in `docs/v1/HOOKS.md` and add a corresponding test in `tests/adversarial-test.sh`. Use the `=~ ^BLOCKED:` exact-prefix assertion pattern.
 5. CRIT / HIGH findings from independent audits should land as `AUDIT-YYYY-MM-DD FIX` comments in the file they touch, with the finding ID.

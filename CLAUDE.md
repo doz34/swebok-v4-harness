@@ -30,7 +30,7 @@
 - docs/v1/ADR-003-multiagent-bridge.md for the opt-in council bridge (CRIT-2 close-out)
 
 ## Tests
-- tests/adversarial-test.sh - **94/94 PASS, 5/5 stable**, no warm-up required (post atomic-UPSERT + HMAC-wire fix 2026-06-01). See docs/v1/TEST_STABILITY.md.
+- tests/adversarial-test.sh - **100/100 PASS, 5/5 stable**, no warm-up required (post atomic-UPSERT + HMAC-wire fix 2026-06-01; +Tests 97-100 in v1.3 for the opt-in council bridge). See docs/v1/TEST_STABILITY.md.
 - tests/attack-payloads-test.sh - 8/8 PASS (STRIDE-lite).
 
 ## Key Files

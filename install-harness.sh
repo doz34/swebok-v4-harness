@@ -126,7 +126,8 @@ read -r -d '' HARNESS_HOOKS_FRAGMENT <<JSON || true
     ]
   },
   "env": {
-    "HARNESS_DIR": "$HARNESS_DIR"
+    "HARNESS_DIR": "$HARNESS_DIR",
+    "MULTIAGENT_BRIDGE_ENABLED": "0"
   }
 }
 JSON
@@ -170,5 +171,8 @@ echo "Next steps:"
 echo "  1. Restart Claude Code so the merged settings.json is loaded."
 echo "  2. Verify with: jq '.hooks.PreToolUse | length' ~/.claude/settings.json"
 echo "  3. To undo: cp $backup_path $SETTINGS_FILE (if applicable)"
+echo "  4. Opt-in council bridge: export MULTIAGENT_BRIDGE_ENABLED=1 then run"
+echo "       bash \$HARNESS_DIR/scripts/adversarial-gate.sh --council P5 P6"
+echo "     See OPERATIONS.md §12 and ADR-003-multiagent-bridge.md."
 echo
 echo "To uninstall, see UNINSTALL.md (planned)."

@@ -177,3 +177,95 @@ for t in ('adversarial_log','log_events','state_events','circuit_breaker_events'
     print(t, state_engine.recompute_audit_chain(t))
 "
 ```
+
+## 12. Opt-in council bridge (ADR-003 / G.3)
+
+The harness ships with a 4-role council bridge that closes the original
+2026-06-01 CRIT-2 (gate fixture). The bridge is **opt-in** — the default
+`adversarial-gate.sh` path stays fixture-based so unit tests, CI, and local
+development remain deterministic.
+
+### Enable
+
+```bash
+export MULTIAGENT_BRIDGE_ENABLED=1
+```
+
+The installer writes `MULTIAGENT_BRIDGE_ENABLED=0` (default off) into
+`.claude/settings.json` env block. Override with `export` in the active shell.
+
+### Invoke
+
+```bash
+bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council <from> <to>
+# e.g. for P5 → P6 transition
+bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council P5 P6
+```
+
+### What happens
+
+1. The gate validates `<from>` and `<to>` against `^P[0-9]+$` and exits 1 on
+   non-conforming input (CISO INJ-1 mitigation).
+2. If `MULTIAGENT_BRIDGE_ENABLED` is unset, the gate writes a `WARN:` to
+   STDERR and continues (cost guard against accidental ~200k-token spawns).
+3. The gate delegates to `multiagent-launcher.sh emit-envelope` (the SINGLE
+   OWNER of the bridge envelope per CLAUDE.md L6 / L6.1).
+4. STDOUT receives a single well-formed envelope:
+   ```
+   <MULTIAGENT_LAUNCH gate="<from>_EXIT" target="<to>">
+   {"role": "ciso", "subagent_type": "nexus-ciso", "prompt": "...", ...}
+   {"role": "qa-lead", "subagent_type": "nexus-qa-lead", "prompt": "...", ...}
+   {"role": "architect", "subagent_type": "nexus-architect", "prompt": "...", ...}
+   {"role": "devops-lead", "subagent_type": "nexus-devops-lead", "prompt": "...", ...}
+   </MULTIAGENT_LAUNCH>
+   ```
+5. The gate exits **99** (signal: "please spawn the agents and re-invoke
+   with `--judge-only`"). A `COUNCIL_REQUEST` row is written to
+   `adversarial_log` (HMAC chained) before exit.
+6. The dispatcher (Claude Code) reads each JSONL line, invokes the
+   `Agent` tool with the line's `subagent_type` and `prompt`, and
+   collects each agent's single DSL output.
+7. The dispatcher aggregates (RED: worst-severity wins; BLUE: any FAIL → FAIL)
+   and re-invokes:
+   ```bash
+   bash "$HARNESS_DIR/scripts/adversarial-gate.sh" <from> <to> \
+       --judge-only \
+       --red "<aggregated RED DSL>" \
+       --blue "<aggregated BLUE DSL>"
+   ```
+
+### What it costs
+
+- Single gate transition: ~40k output tokens (4 reviewers × ~10k each).
+- Full SDLC run (5 transitions): ~200k output tokens.
+- For comparison, the harness's D→S journey consumed ~18M tokens.
+
+### What if the env var is unset?
+
+The gate still emits the envelope but writes:
+```
+[GATE] WARN: --council requested but MULTIAGENT_BRIDGE_ENABLED is not set;
+[GATE]       emitting envelope anyway. Set the env var before re-invoking
+[GATE]       with --judge-only to ensure the dispatcher honours the spawn.
+```
+
+This is intentional (cost guard): the dispatcher can still parse the
+envelope and decide to spawn agents even without the env var.
+
+### What if the launcher's stderr is needed for debugging?
+
+The gate captures the launcher's stderr to
+`$TEMP_DIR/council_stderr.<pid>.log` and surfaces it on gate failure
+(non-zero launcher exit, empty envelope, malformed envelope). Best-effort
+cleanup deletes the log on successful exit.
+
+### Rollback
+
+PR-B is a 5-file revert (see `ADR-003-multiagent-bridge.md` §"Rollback path"):
+- `scripts/adversarial-gate.sh`
+- `scripts/multiagent-launcher.sh`
+- `tests/adversarial-test.sh` (Tests 97-100)
+- `docs/v1/THREAT_MODEL.md` A6 row
+- This OPERATIONS.md §12
+
+No SQL migration, no schema change. The fixture path resumes immediately.

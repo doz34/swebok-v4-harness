@@ -78,6 +78,7 @@ If the threat model includes adversarial-model, the harness is insufficient. Add
 |---|---|---|
 | Unsigned installer | NOT mitigated | OUT OF SCOPE |
 | Hardcoded harness path | Mitigated — all runtime scripts self-resolve via `dirname` (zero hardcoded paths) | RESOLVED |
+| Adversarial gate is a hardcoded RED/BLUE fixture per phase (CRIT-2 from 2026-06-01 audit) | OPT-IN via `adversarial-gate.sh --council` with `MULTIAGENT_BRIDGE_ENABLED=1` — spawns 4 Nexus reviewers (`nexus-ciso`, `nexus-qa-lead`, `nexus-architect`, `nexus-devops-lead`) through the dispatcher. Default behaviour stays fixture-based for deterministic CI. | OPT-IN MITIGATED (see `ADR-003-multiagent-bridge.md`) |
 
 ## STRIDE matrix
 

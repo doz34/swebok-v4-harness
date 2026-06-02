@@ -2071,6 +2071,42 @@ print(state_engine.STATE_DB)
 }
 
 # === TEST 90: I11-I14 no config/*.yaml imports in 4 targeted files ===
+# === TEST 95 (ADR-003 / G.2): self_audit emits structured markdown report ===
+test_self_audit_emits_markdown() {
+    log_test "Test 95: state_engine.py self_audit emits a markdown report"
+    local out
+    out=$(python3 "$STATE_ENGINE" self_audit 2>&1 || true)
+    # Structural assertions — must contain expected headings.
+    if echo "$out" | grep -q "^# Self-audit" \
+       && echo "$out" | grep -q "## Verdict counts" \
+       && echo "$out" | grep -q "## HMAC chain integrity"; then
+        log_pass "self_audit emits structured markdown ($(echo "$out" | wc -l) lines)"
+    else
+        log_fail "self_audit missing expected headings"
+    fi
+    # Council mode: must emit the <MULTIAGENT_LAUNCH> section even without env flag
+    local out2
+    out2=$(python3 "$STATE_ENGINE" self_audit --council 2>&1 || true)
+    if echo "$out2" | grep -q "## <MULTIAGENT_LAUNCH>"; then
+        log_pass "self_audit --council emits MULTIAGENT_LAUNCH section"
+    else
+        log_fail "self_audit --council missing MULTIAGENT_LAUNCH section"
+    fi
+}
+
+# === TEST 96 (ADR-003 / G.2): structured ANTI-ROT nudge format ===
+test_anti_rot_nudge_structured_format() {
+    log_test "Test 96: ANTI-ROT nudge uses structured KEY=VALUE format"
+    # The format is: ANTI-ROT:NUDGE skill=<name> reason=<reason> tool_call_count=<N>
+    # We assert by direct grep on phase-guard.sh source (the format is the contract).
+    local pg="$HARNESS_DIR/hooks/pre-tool-use/phase-guard.sh"
+    if grep -q 'ANTI-ROT:NUDGE skill=project-continuity reason=tool_call_count_multiple_of_5' "$pg"; then
+        log_pass "phase-guard emits structured ANTI-ROT nudge (skill= + reason= + tool_call_count=)"
+    else
+        log_fail "phase-guard ANTI-ROT nudge missing structured KEY=VALUE format"
+    fi
+}
+
 test_i11_i14_no_yaml_imports() {
     log_test "Test 90: I11-I14 zero yaml imports / yaml.safe_load / open(.*\.yaml in 4 files"
     local files=(
@@ -2116,6 +2152,8 @@ test_r2_prune_backup_files_keeps_three
 test_i11_i14_no_yaml_imports
 test_hmac_chain_detects_tamper
 test_per_project_state_isolation
+test_self_audit_emits_markdown
+test_anti_rot_nudge_structured_format
 
 if [[ "$FAILED" -eq 0 ]]; then
     echo "ALL TESTS PASSED - 100% CONFIRMED"

@@ -369,8 +369,13 @@ main() {
 
         # AUDIT-2026-06-01 FIX: deferred ANTI-ROT nudge — only fires when the
         # action would have been allowed. A block never gets swallowed.
+        # AUDIT-2026-06-02 FIX (ADR-003 / G.2): structured nudge format. The
+        # dispatcher can parse `KEY=VALUE` pairs deterministically and decide
+        # whether to invoke the named skill. The harness itself never invokes.
         if [[ "${cont:-NO}" == "YES" ]]; then
-            echo "ANTI-ROT:NUDGE run project-continuity (tool_call_count=multiple of 5)"
+            local tcc
+            tcc=$(python3 "$STATE_ENGINE" get tool_call_count 2>/dev/null || echo "0")
+            echo "ANTI-ROT:NUDGE skill=project-continuity reason=tool_call_count_multiple_of_5 tool_call_count=${tcc}"
             exit 2
         fi
 

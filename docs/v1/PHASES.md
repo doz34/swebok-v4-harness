@@ -1,5 +1,7 @@
 # SWEBOK v4 Harness - Phase Management Specification
 
+> **Per-phase recommended Claude Code skills**: see [`PHASE_SKILLS.md`](PHASE_SKILLS.md) for the catalogue mapping each phase (P1-P9) to recommended Speckit commands, Nexus specialists, and the Karpathy discipline doc. The harness emits structured ANTI-ROT nudges (see [`HOOKS.md`](HOOKS.md)) but does NOT auto-invoke any skill — the dispatcher decides whether to honor a suggestion.
+
 ## Overview
 
 The SWEBOK v4 Harness enforces phase-gated development through strict phase transitions. Each phase has specific constraints that determine what actions are allowed.

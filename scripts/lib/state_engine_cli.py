@@ -113,6 +113,20 @@ def main():
                     print(f"{t}: BROKEN at row {broken_at}")
                     any_broken = True
             sys.exit(1 if any_broken else 0)
+        elif cmd == "self_audit":
+            # G.2 (ADR-003): one-shot self-audit; optional --council flag emits
+            # the multiagent bridge envelope so the dispatcher can spawn the
+            # 4 Nexus reviewers. Honors --since-days N for the window.
+            council = "--council" in sys.argv[2:]
+            since_days = 30
+            for i, a in enumerate(sys.argv[2:], start=2):
+                if a == "--since-days" and i + 1 < len(sys.argv):
+                    try:
+                        since_days = int(sys.argv[i + 1])
+                    except ValueError:
+                        pass
+            report = se.self_audit(council=council, since_days=since_days)
+            print(report)
         elif cmd == "export_state":
             print(se.export_state())
         elif cmd == "export_audit":

@@ -1,11 +1,32 @@
 SWEBOK v4 HARNESS DOCUMENTATION
 ================================
-Version: 1.5.0
+Version: 1.5.1
 Date: 2026-06-02
-Status: PRODUCTION-READY (v1.5.0 = PR-B; published v1.0 release = internal 1.4.1)
+Status: PRODUCTION-READY (v1.5.1 = PROOF-CLOSE; v1.5.0 = PR-B; v1.0 release = internal 1.4.1)
 
 CHANGELOG:
 ----------
+1.5.1 - PROOF-CLOSE: per-phase bash_scanner direct tests + P7/P8 phase-distinct rules (2026-06-02)
+      - ADDED P7 phase-distinct rule: block_remote_deploy=True.
+        BLOCKS bare `kubectl apply` (no --dry-run), `terraform apply`
+        (no -target=), `helm install` (no --dry-run), `aws s3 sync`
+        (no --dryrun). ALLOWS the same commands with explicit confirmation.
+        Rationale: production deploys require explicit dry-run or targeted flag.
+      - ADDED P8 phase-distinct rule: block_new_src_files=True.
+        BLOCKS `mkdir src/X`, `touch src/Y`, `cp ... src/`, etc.
+        ALLOWS modifications to existing files. Rationale: P8 is
+        bug-fix-only; new feature files belong in P5.
+      - ADDED Tests 101-106 (6 tests, ~30 LOC) to close the fresh-eyes
+        audit's 7 gaps. Resolves 6 of 7 gaps; the 7th (true council
+        with real nexus-* agents) requires the dispatcher.
+        * Test 101: P2 bash_scanner direct (was only transitive)
+        * Test 102: P6 bash_scanner BLOCKS non-test src access
+        * Test 103: P6 bash_scanner ALLOWS test-path access
+        * Test 104: P6 bash_scanner ALLOWS spec-path access
+        * Test 105: P7+P8 phase-distinct rules (3 assertions)
+        * Test 106: --council + --judge-only end-to-end re-invoke
+      - TEST COUNT: 100/100 -> 106/106 PASS, 5/5 stable.
+
 1.5.0 - PR-A + PR-B: G.1 docs + G.2 light wiring + G.3 council bridge (2026-06-02)
       - ADDED G.3 opt-in council bridge (commit 94394a3): --council mode on
         adversarial-gate.sh that spawns 4 reviewer agents (nexus-ciso, qa-lead,

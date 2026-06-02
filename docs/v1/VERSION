@@ -25,9 +25,16 @@ CHANGELOG:
         * Test 104: P6 bash_scanner ALLOWS spec-path access
         * Test 105: P7+P8 phase-distinct rules (3 assertions)
         * Test 106: --council + --judge-only end-to-end re-invoke
-      - TEST COUNT: 100/100 -> 106/106 PASS, 5/5 stable.
+      - TEST COUNT: 92/92 PASS, 5/5 stable. (Note: test numbers go
+        1-106 with gaps; 92 is the FUNCTION count, not the highest
+        number. Each test function can have multiple assertions
+        -- 117 log_pass / log_fail calls in v1.5.1.)
 
 1.5.0 - PR-A + PR-B: G.1 docs + G.2 light wiring + G.3 council bridge (2026-06-02)
+      - TEST COUNT: 92/92 PASS, 5/5 stable. (Note: the published v1.5.0
+        release notes incorrectly stated "100/100 PASS" -- that number
+        was the highest test ID, not the function count. Corrected in
+        v1.5.1.)
       - ADDED G.3 opt-in council bridge (commit 94394a3): --council mode on
         adversarial-gate.sh that spawns 4 reviewer agents (nexus-ciso, qa-lead,
         architect, devops-lead) through the dispatcher. Default remains

@@ -19,7 +19,7 @@ The dispatcher (Claude Code) handles the agent invocation. The harness stays **p
 ### Why opt-in (not default)
 
 1. **Cost**: ~200k output tokens per full SDLC run (4 reviewers × 5 transitions × ~10k tokens). Downstream users opt in only when the audit cost is justified.
-2. **Determinism**: the existing fixture path is fully deterministic (canned strings per phase). Unit tests, CI, and local development paths stay green without the council. Opt-in preserves the 100/100 + 8/8 invariant.
+2. **Determinism**: the existing fixture path is fully deterministic (canned strings per phase). Unit tests, CI, and local development paths stay green without the council. Opt-in preserves the 92/92 + 8/8 invariant.
 3. **Provider neutrality**: the council uses Nexus skills which are independent of the harness. A downstream user without those skills falls back to the fixture path with no error.
 
 ### Why a separate launcher script

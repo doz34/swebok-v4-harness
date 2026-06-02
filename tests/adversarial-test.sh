@@ -2107,6 +2107,101 @@ test_anti_rot_nudge_structured_format() {
     fi
 }
 
+# === ADR-003 / G.3 COUNCIL BRIDGE TESTS (AUDIT-2026-06-02 PR-B) ===
+test_council_bridge_envelope_shape() {
+    log_test "Test 97: adversarial-gate.sh --council emits well-formed MULTIAGENT_LAUNCH envelope"
+    # Per ADR-003: the gate --council mode emits a single <MULTIAGENT_LAUNCH>
+    # envelope with a JSONL body of 4 reviewer prompts, exits 99, and logs a
+    # COUNCIL_REQUEST row. This is the structural contract; agent behaviour
+    # is asserted elsewhere.
+    local out err exit_code
+    out=$(bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council P5 P6 2>/tmp/council_bridge_err.$$)
+    exit_code=$?
+    err=$(cat /tmp/council_bridge_err.$$ 2>/dev/null || true)
+    rm -f /tmp/council_bridge_err.$$
+    if [[ $exit_code -ne 99 ]]; then
+        log_fail "exit code = $exit_code (expected 99). stderr: $err"
+        return
+    fi
+    if [[ "$out" != *'<MULTIAGENT_LAUNCH gate="P5_EXIT" target="P6">'* ]]; then
+        log_fail "STDOUT missing <MULTIAGENT_LAUNCH gate=... target=...> open tag"
+        return
+    fi
+    if [[ "$out" != *'</MULTIAGENT_LAUNCH>'* ]]; then
+        log_fail "STDOUT missing </MULTIAGENT_LAUNCH> close tag"
+        return
+    fi
+    local json_count
+    json_count=$(echo "$out" | grep -cE '^\{"role":')
+    if [[ "$json_count" -ne 4 ]]; then
+        log_fail "JSONL body has $json_count lines (expected 4)"
+        return
+    fi
+    local missing=0
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        for k in role subagent_type prompt expected_dsl_keys; do
+            if ! python3 -c "import json,sys; d=json.loads(sys.argv[1]); assert '$k' in d" "$line" 2>/dev/null; then
+                missing=$((missing+1))
+            fi
+        done
+    done < <(echo "$out" | grep -E '^\{"role":')
+    if [[ "$missing" -ne 0 ]]; then
+        log_fail "JSONL schema: $missing missing-key violations across 4 lines"
+        return
+    fi
+    log_pass "envelope well-formed: exit=99, gate=P5_EXIT target=P6, 4 JSONL lines, schema valid"
+}
+
+test_council_bridge_warns_when_env_unset() {
+    log_test "Test 98: --council emits MULTIAGENT_BRIDGE_ENABLED WARN when env unset"
+    # Per ADR-003 §"Why MULTIAGENT_BRIDGE_ENABLED env var": a caller without
+    # the env set MUST see a clear WARN on stderr, not a silent pass.
+    local err
+    err=$(env -u MULTIAGENT_BRIDGE_ENABLED bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council P5 P6 2>&1 >/dev/null) || true
+    if [[ "$err" == *"MULTIAGENT_BRIDGE_ENABLED is not set"* ]]; then
+        log_pass "WARN substring present on STDERR when MULTIAGENT_BRIDGE_ENABLED unset"
+    else
+        log_fail "WARN substring missing. stderr: $err"
+    fi
+}
+
+test_council_bridge_input_validation() {
+    log_test "Test 99: --council rejects non P<digit> phases (CISO INJ-1 mitigation)"
+    # Per CISO INJ-1 finding: FROM_P/TO_P were interpolated verbatim into
+    # 4 reviewer prompts. The fix validates against ^P[0-9]+$ before use.
+    local rc=0
+    bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council 'P5; rm -rf /' P6 >/dev/null 2>&1 || rc=$?
+    if [[ $rc -ne 1 ]]; then
+        log_fail "injection attempt was NOT rejected (rc=$rc, expected 1)"
+        return
+    fi
+    bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council >/dev/null 2>&1 || rc=$?
+    if [[ $rc -ne 1 ]]; then
+        log_fail "missing both args should exit 1 (got $rc)"
+        return
+    fi
+    bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council P5 >/dev/null 2>&1 || rc=$?
+    if [[ $rc -ne 1 ]]; then
+        log_fail "missing to_p should exit 1 (got $rc)"
+        return
+    fi
+    log_pass "all 3 input-validation paths exit 1 as expected"
+}
+
+test_council_bridge_p10_phase_num() {
+    log_test "Test 100: emit-envelope preserves multi-digit phase numbers (F-04 fix)"
+    # Per Architect F-04: P10 used to truncate to KA-1 silently. The fix
+    # extracts the full phase digits via BASH_REMATCH and forwards them.
+    local out
+    out=$(bash "$HARNESS_DIR/scripts/multiagent-launcher.sh" emit-envelope P10 P11 2>/dev/null) || true
+    if [[ "$out" == *"KA-10+KA-11"* ]]; then
+        log_pass "P10 → P11 emits KA-10+KA-11 (no silent P10→P1 truncation)"
+    else
+        log_fail "P10 → P11 envelope does not contain KA-10+KA-11"
+    fi
+}
+
 test_i11_i14_no_yaml_imports() {
     log_test "Test 90: I11-I14 zero yaml imports / yaml.safe_load / open(.*\.yaml in 4 files"
     local files=(
@@ -2154,6 +2249,12 @@ test_hmac_chain_detects_tamper
 test_per_project_state_isolation
 test_self_audit_emits_markdown
 test_anti_rot_nudge_structured_format
+
+# === CALL ADR-003 / G.3 COUNCIL BRIDGE TESTS (AUDIT-2026-06-02 PR-B) ===
+test_council_bridge_envelope_shape
+test_council_bridge_warns_when_env_unset
+test_council_bridge_input_validation
+test_council_bridge_p10_phase_num
 
 if [[ "$FAILED" -eq 0 ]]; then
     echo "ALL TESTS PASSED - 100% CONFIRMED"

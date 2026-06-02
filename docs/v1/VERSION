@@ -1,11 +1,39 @@
 SWEBOK v4 HARNESS DOCUMENTATION
 ================================
-Version: 1.4.1
-Date: 2026-06-01
-Status: PRODUCTION-READY (audit round 2 complete)
+Version: 1.5.0
+Date: 2026-06-02
+Status: PRODUCTION-READY (v1.5.0 = PR-B; published v1.0 release = internal 1.4.1)
 
 CHANGELOG:
 ----------
+1.5.0 - PR-A + PR-B: G.1 docs + G.2 light wiring + G.3 council bridge (2026-06-02)
+      - ADDED G.3 opt-in council bridge (commit 94394a3): --council mode on
+        adversarial-gate.sh that spawns 4 reviewer agents (nexus-ciso, qa-lead,
+        architect, devops-lead) through the dispatcher. Default remains
+        fixture-based for deterministic CI.
+      - ADDED G.1 docs (commit c0e456d): docs/v1/PHASE_SKILLS.md,
+        AUDIT_CYCLE.md, EVIDENCE_LEDGER.md, ADR-003-multiagent-bridge.md,
+        threat-model A6 row update.
+      - ADDED G.2 light wiring (commit c0e456d): state_engine.py
+        self_audit(council=False, since_days=30); state_engine_cli.py
+        self_audit subcommand; structured ANTI-ROT nudge in phase-guard.sh.
+      - ADDED multiagent-launcher.sh emit-envelope task (single owner of the
+        <MULTIAGENT_LAUNCH> envelope per CLAUDE.md Law 6.1).
+      - ADDED install-harness.sh: MULTIAGENT_BRIDGE_ENABLED=0 in env block
+        (default off) + opt-in mention in next-steps echo.
+      - ADDED docs/v1/OPERATIONS.md §12 "Opt-in council bridge" runbook.
+      - ADDED CLAUDE.md Law 6.1 (council bridge dispatcher contract +
+        aggregation rule).
+      - FIXED set -e → set -euo pipefail in multiagent-launcher.sh.
+      - FIXED log_dsl STDOUT → STDERR (was polluting envelope).
+      - FIXED P10/P11 phase_num truncation (KA-10+KA-11 not KA-1+KA-11).
+      - FIXED FROM_P/TO_P injection surface (now validates ^P[0-9]+$).
+      - FIXED 2>/dev/null | grep || true silent error swallow (now captures
+        stderr, propagates exit, rejects empty/malformed envelope).
+      - ADDED Tests 97-100: council envelope shape, env-var WARN, input
+        validation, P10+ phase_num preservation.
+      - TEST COUNT: 94/94 → 100/100 PASS, 5/5 stable. 8/8 STRIDE-lite.
+
 1.4.1 - Audit round 2 fixes (2026-06-01)
       - FIXED AOV anti-loop: now reads aov_iterations from SQLite (was reading
         the deprecated .swebok_state YAML which never exists, so the anti-loop

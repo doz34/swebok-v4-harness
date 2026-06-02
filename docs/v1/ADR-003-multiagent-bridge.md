@@ -19,7 +19,7 @@ The dispatcher (Claude Code) handles the agent invocation. The harness stays **p
 ### Why opt-in (not default)
 
 1. **Cost**: ~200k output tokens per full SDLC run (4 reviewers × 5 transitions × ~10k tokens). Downstream users opt in only when the audit cost is justified.
-2. **Determinism**: the existing fixture path is fully deterministic (canned strings per phase). Unit tests, CI, and local development paths stay green without the council. Opt-in preserves the 94/94 + 8/8 invariant.
+2. **Determinism**: the existing fixture path is fully deterministic (canned strings per phase). Unit tests, CI, and local development paths stay green without the council. Opt-in preserves the 100/100 + 8/8 invariant.
 3. **Provider neutrality**: the council uses Nexus skills which are independent of the harness. A downstream user without those skills falls back to the fixture path with no error.
 
 ### Why a separate launcher script
@@ -46,7 +46,7 @@ The harness's existing exit code conventions:
 
 Two reasons:
 1. **Cost gating**: a user who runs `--council` without setting the env gets a clear WARN on stderr and an envelope on stdout; the dispatcher chooses whether to actually spawn agents. No accidental 200k-token burns.
-2. **CI safety**: GitHub Actions runs the test suite. The `MULTIAGENT_BRIDGE_ENABLED` env is unset in CI; the council tests (Test 96, Test 97) assert envelope structure only, not agent behaviour. CI stays under 3 minutes per matrix job.
+2. **CI safety**: GitHub Actions runs the test suite. The `MULTIAGENT_BRIDGE_ENABLED` env is unset in CI; the council tests (Test 97, Test 98, Test 99, Test 100) assert envelope structure, env-var WARN, input validation, and P10+ phase_num preservation only — not agent behaviour. CI stays under 3 minutes per matrix job.
 
 ## JSONL contract — what `multiagent-launcher.sh emit-prompts` produces
 

@@ -71,6 +71,7 @@ If the threat model includes adversarial-model, the harness is insufficient. Add
 | `install-harness.sh` overwrites `~/.claude/settings.json` wiping user env | NOT mitigated; installer is destructive | OUT OF SCOPE (DevOps-Gap1, roadmap) |
 | `mcp__*`, `Glob`, `Grep`, `LS`, `TodoWrite`, `NotebookRead`, `ExitPlanMode` matchers absent | NOT mitigated; tools run without harness gate | OUT OF SCOPE (STRIDE-Iso-1, roadmap) |
 | `skipDangerousModePermissionPrompt:true` in install | NOT mitigated | OUT OF SCOPE |
+| Adversarial gate is a hardcoded RED/BLUE fixture per phase (CRIT-2 from 2026-06-01 audit) | OPT-IN via `adversarial-gate.sh --council` with `MULTIAGENT_BRIDGE_ENABLED=1` — spawns 4 Nexus reviewers (`nexus-ciso`, `nexus-qa-lead`, `nexus-architect`, `nexus-devops-lead`) through the dispatcher. Default behaviour stays fixture-based for deterministic CI. | OPT-IN MITIGATED (see `ADR-003-multiagent-bridge.md`) |
 
 ### A8 — `install-harness.sh`
 
@@ -78,7 +79,6 @@ If the threat model includes adversarial-model, the harness is insufficient. Add
 |---|---|---|
 | Unsigned installer | NOT mitigated | OUT OF SCOPE |
 | Hardcoded harness path | Mitigated — all runtime scripts self-resolve via `dirname` (zero hardcoded paths) | RESOLVED |
-| Adversarial gate is a hardcoded RED/BLUE fixture per phase (CRIT-2 from 2026-06-01 audit) | OPT-IN via `adversarial-gate.sh --council` with `MULTIAGENT_BRIDGE_ENABLED=1` — spawns 4 Nexus reviewers (`nexus-ciso`, `nexus-qa-lead`, `nexus-architect`, `nexus-devops-lead`) through the dispatcher. Default behaviour stays fixture-based for deterministic CI. | OPT-IN MITIGATED (see `ADR-003-multiagent-bridge.md`) |
 
 ## STRIDE matrix
 

@@ -30,7 +30,7 @@ Total: ~1296 LOC (post-CLI-extract, HMAC chain added) of pure logic + comments +
 
 2. **The "god object" smell is about coupling, not LOC**. The file's external API is small (~30 public functions all on one logical entity: the state DB). Internal coupling is high BECAUSE the file owns one thing — the DB lifecycle.
 
-3. **Test stability is the dominant operational constraint**. The file passes 94/94 tests across 5 consecutive runs (no warm-up required after atomic-UPSERT and HMAC-wire fixes). Decomposing it further would force re-validation of every transaction boundary under WAL+xargs concurrency — a non-trivial risk for a marginal architectural-tidiness benefit.
+3. **Test stability is the dominant operational constraint**. The file passes 100/100 tests across 5 consecutive runs (no warm-up required after atomic-UPSERT and HMAC-wire fixes; +Tests 97-100 in v1.3 for the opt-in council bridge). Decomposing it further would force re-validation of every transaction boundary under WAL+xargs concurrency — a non-trivial risk for a marginal architectural-tidiness benefit.
 
 4. **The audit-table HMAC chain (v3 migration) cross-cuts every audit-row insert**. Splitting `log_event` / `log_adversarial` / `record_block` / `append_gate` into separate modules would either duplicate the HMAC machinery in each, or force a circular import through a shared internal module. Neither is cleaner than the status quo.
 

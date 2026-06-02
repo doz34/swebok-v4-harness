@@ -37,6 +37,7 @@ mkdir -p "$TEMP_DIR"
 
 # === CHECK FOR JUDGE-ONLY MODE ===
 JUDGE_ONLY=false
+COUNCIL=false
 REDO_DSL=""
 BLUE_DSL=""
 FROM_P=""
@@ -46,6 +47,12 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --judge-only)
             JUDGE_ONLY=true
+            shift
+            ;;
+        --council)
+            # AUDIT-2026-06-02 (ADR-003 / G.3): opt-in real council bridge.
+            # Closes CRIT-2 from the original 2026-06-01 audit (gate fixture).
+            COUNCIL=true
             shift
             ;;
         --red)
@@ -66,6 +73,69 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# === COUNCIL MODE (ADR-003 / G.3) — opt-in real council bridge ===
+# When --council is passed, delegate the WHOLE envelope to multiagent-launcher.sh
+# (single owner of the bridge envelope per CLAUDE.md L6 / L6.1), surface any
+# launcher stderr instead of swallowing it, validate the from/to phase, and
+# exit 99 (signal: "please spawn agents and re-invoke with --judge-only").
+if [[ "$COUNCIL" == true ]]; then
+    if [[ -z "$FROM_P" || -z "$TO_P" ]]; then
+        echo "Usage: adversarial-gate.sh --council <from_phase> <to_phase>" >&2
+        exit 1
+    fi
+    # Input validation (CISO INJ-1 / Architect F-04): reject anything that is
+    # not a P<digit> phase. Prevents prompt-injection through the role prompts
+    # and the latent P10/P11 phase_num truncation bug in the launcher.
+    if [[ ! "$FROM_P" =~ ^P[0-9]+$ ]] || [[ ! "$TO_P" =~ ^P[0-9]+$ ]]; then
+        echo "[GATE] FATAL: --council requires P<digit> phases (got from='$FROM_P' to='$TO_P')" >&2
+        exit 1
+    fi
+    if [[ "${MULTIAGENT_BRIDGE_ENABLED:-0}" != "1" ]]; then
+        echo "[GATE] WARN: --council requested but MULTIAGENT_BRIDGE_ENABLED is not set;" >&2
+        echo "[GATE]       emitting envelope anyway. Set the env var before re-invoking" >&2
+        echo "[GATE]       with --judge-only to ensure the dispatcher honours the spawn." >&2
+    fi
+    LAUNCHER="$HARNESS_DIR/scripts/multiagent-launcher.sh"
+    if [[ ! -x "$LAUNCHER" ]]; then
+        echo "[GATE] FATAL: multiagent-launcher.sh missing or not executable: $LAUNCHER" >&2
+        exit 1
+    fi
+    # FIX (F-001, 3-council convergence): capture launcher stderr to a file,
+    # do NOT swallow it with 2>/dev/null, do NOT use `|| true`, and require
+    # a non-empty envelope before exiting 99. An empty body would let a
+    # dispatcher interpret "no prompts" as "no council needed", re-opening
+    # CRIT-2 from the original 2026-06-01 audit.
+    COUNCIL_STDERR="$TEMP_DIR/council_stderr.$$.log"
+    COUNCIL_ENVELOPE="$(bash "$LAUNCHER" emit-envelope "$FROM_P" "$TO_P" 2>"$COUNCIL_STDERR")"
+    LAUNCHER_EXIT=$?
+    if [[ $LAUNCHER_EXIT -ne 0 ]]; then
+        echo "[GATE] FATAL: multiagent-launcher.sh emit-envelope exited $LAUNCHER_EXIT" >&2
+        echo "[GATE] --- launcher stderr (first 20 lines) ---" >&2
+        head -n 20 "$COUNCIL_STDERR" >&2 || true
+        exit 1
+    fi
+    if [[ -z "$COUNCIL_ENVELOPE" ]]; then
+        echo "[GATE] FATAL: multiagent-launcher.sh emit-envelope returned an empty envelope" >&2
+        echo "[GATE] --- launcher stderr (first 20 lines) ---" >&2
+        head -n 20 "$COUNCIL_STDERR" >&2 || true
+        exit 1
+    fi
+    if [[ "$COUNCIL_ENVELOPE" != *"<MULTIAGENT_LAUNCH"* ]] || [[ "$COUNCIL_ENVELOPE" != *"</MULTIAGENT_LAUNCH>" ]]; then
+        echo "[GATE] FATAL: launcher output is not a well-formed <MULTIAGENT_LAUNCH> envelope" >&2
+        echo "[GATE] --- output ---" >&2
+        echo "$COUNCIL_ENVELOPE" | head -n 5 >&2
+        exit 1
+    fi
+    echo "$COUNCIL_ENVELOPE"
+    # Log the council request through the chained audit path.
+    python3 "$STATE_ENGINE" log_adversarial \
+        "COUNCIL_REQUEST" "REQUEST" "from=${FROM_P} to=${TO_P} env=${MULTIAGENT_BRIDGE_ENABLED:-0} launcher_exit=${LAUNCHER_EXIT}" \
+        >/dev/null 2>&1 || true
+    # Best-effort cleanup of the per-invocation stderr log.
+    rm -f "$COUNCIL_STDERR" 2>/dev/null || true
+    exit 99
+fi
 
 if [[ "$JUDGE_ONLY" == true ]]; then
     if [[ -z "$RED_DSL" || -z "$BLUE_DSL" ]]; then

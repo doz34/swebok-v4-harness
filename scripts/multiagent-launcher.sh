@@ -4,7 +4,7 @@
 # Usage: ./multiagent-launcher.sh <task_type> [args]
 # This script outputs Agent tool calls for parallel execution
 
-set -e
+set -euo pipefail
 
 TASK_TYPE="$1"
 shift
@@ -17,7 +17,11 @@ STATE_ENGINE="$HARNESS_DIR/scripts/lib/state_engine.py"
 DSL_PREFIX="MULTIAGENT"
 
 log_dsl() {
-    echo "[$DSL_PREFIX] $1"
+    # Operator-facing diagnostic lines go to STDERR so STDOUT stays clean
+    # for the data stream (JSONL for emit-prompts, <MULTIAGENT_LAUNCH>
+    # envelope for emit-envelope). This is required for the gate's
+    # well-formed envelope check to succeed.
+    echo "[$DSL_PREFIX] $1" >&2
 }
 
 # === LAUNCH PARALLEL AGENTS VIA AGENT TOOL ===
@@ -36,6 +40,115 @@ launch_parallel_agents() {
 
 # === TASK CONFIGS ===
 case "$TASK_TYPE" in
+    emit-envelope)
+        # AUDIT-2026-06-02 (ADR-003 / G.3) — FIX (Architect F-02):
+        # the launcher is the SINGLE OWNER of the bridge envelope. This task
+        # emits the full <MULTIAGENT_LAUNCH> wrapper + JSONL body + close tag.
+        # The gate just calls us and prints whatever we produce. This closes
+        # the "envelope split across two files" finding from the Architect.
+        FROM_P="${1:-P5}"
+        TO_P="${2:-P6}"
+        # FIX (Architect F-04 / DevOps F-DO-08): extract full phase digits so
+        # P10/P11 don't silently truncate to P1 in the SWEBOK KA references.
+        if [[ "$FROM_P" =~ ^P([0-9]+)$ ]]; then
+            PHASE_NUM="${BASH_REMATCH[1]}"
+        else
+            echo "[LAUNCHER] FATAL: emit-envelope FROM_P must match ^P[0-9]+$ (got '$FROM_P')" >&2
+            exit 1
+        fi
+        if [[ ! "$TO_P" =~ ^P[0-9]+$ ]]; then
+            echo "[LAUNCHER] FATAL: emit-envelope TO_P must match ^P[0-9]+$ (got '$TO_P')" >&2
+            exit 1
+        fi
+        # Emit the wrapper, then the JSONL body (via emit-prompts), then close.
+        # Subshell captures body to a variable so any emit-prompts stderr stays
+        # on the launcher's stderr (gate captures it via 2>file, no swallow).
+        BODY="$(bash "$0" emit-prompts "$FROM_P" "$TO_P" "$PHASE_NUM")"
+        BODY_EXIT=$?
+        if [[ $BODY_EXIT -ne 0 ]]; then
+            echo "[LAUNCHER] FATAL: emit-prompts exited $BODY_EXIT" >&2
+            exit $BODY_EXIT
+        fi
+        if [[ -z "$BODY" ]]; then
+            echo "[LAUNCHER] FATAL: emit-prompts returned an empty body" >&2
+            exit 1
+        fi
+        echo "<MULTIAGENT_LAUNCH gate=\"${FROM_P}_EXIT\" target=\"$TO_P\">"
+        echo "$BODY"
+        echo "</MULTIAGENT_LAUNCH>"
+        ;;
+
+    emit-prompts)
+        # AUDIT-2026-06-02 (ADR-003 / G.3): real council bridge.
+        # Emit one JSON line per reviewer role on STDOUT. The dispatcher
+        # reads each line, spawns the named subagent_type via Agent tool,
+        # collects the DSL output, and calls adversarial-gate.sh
+        # --judge-only --red <RED_DSL> --blue <BLUE_DSL>.
+        FROM_P="${1:-P5}"
+        TO_P="${2:-P6}"
+        # PHASE_NUM passed by emit-envelope (validated ^P[0-9]+$ upstream).
+        # Default to single digit for direct invocations (back-compat).
+        PHASE_NUM="${3:-${FROM_P#P}}"
+        # Use python3 for JSON-safe escaping; no jq dependency.
+        python3 - "$FROM_P" "$TO_P" "$PHASE_NUM" <<'PY_EOF'
+import json, sys
+from_p, to_p, phase_num = sys.argv[1], sys.argv[2], sys.argv[3]
+roles = [
+    {
+        "role": "ciso",
+        "subagent_type": "nexus-ciso",
+        "prompt": (
+            f"You are an INDEPENDENT CISO reviewing the gate transition "
+            f"{from_p} → {to_p}. Read the harness state via "
+            f"`python3 scripts/lib/state_engine.py export_state` and the "
+            f"last 50 adversarial_log rows via `query_adversarial 50`. "
+            f"Produce a SINGLE DSL line with these keys: "
+            f"RED: VULN:<CRIT|HIGH|MED|LOW>;;LOC:<location>;;TYPE:<vulnerability_type>;;FIX_REQ:<required_fix>. "
+            f"Default: VULN:LOW if no findings."
+        ),
+        "expected_dsl_keys": ["RED:VULN", "RED:LOC", "RED:TYPE", "RED:FIX_REQ"],
+    },
+    {
+        "role": "qa-lead",
+        "subagent_type": "nexus-qa-lead",
+        "prompt": (
+            f"You are an INDEPENDENT QA Lead reviewing the gate transition "
+            f"{from_p} → {to_p}. Run `bash tests/adversarial-test.sh` and "
+            f"`bash tests/attack-payloads-test.sh`. Produce a SINGLE DSL "
+            f"line: BLUE: DEFENDED;;NORMS:KA-{phase_num}+KA-11;;STATUS:<OK|FAIL>. "
+            f"STATUS:OK if all tests PASS, else STATUS:FAIL."
+        ),
+        "expected_dsl_keys": ["BLUE:DEFENDED", "BLUE:NORMS", "BLUE:STATUS"],
+    },
+    {
+        "role": "architect",
+        "subagent_type": "nexus-architect",
+        "prompt": (
+            f"You are an INDEPENDENT principal architect reviewing the gate "
+            f"transition {from_p} → {to_p}. Read docs/v1/ARCHITECTURE.md and "
+            f"the recent state_events. Check for spec-vs-code drift. Produce "
+            f"a SINGLE DSL line: BLUE: DEFENDED;;NORMS:KA-{phase_num}+KA-2;;STATUS:<OK|FAIL>."
+        ),
+        "expected_dsl_keys": ["BLUE:DEFENDED", "BLUE:NORMS", "BLUE:STATUS"],
+    },
+    {
+        "role": "devops-lead",
+        "subagent_type": "nexus-devops-lead",
+        "prompt": (
+            f"You are an INDEPENDENT DevOps Lead reviewing the gate transition "
+            f"{from_p} → {to_p}. Run `bash scripts/health-check.sh` and check "
+            f"hook latency. Produce a SINGLE DSL line: "
+            f"RED: VULN:<sev>;;LOC:OPS;;TYPE:<reliability_issue>;;FIX_REQ:<fix> "
+            f"OR BLUE: DEFENDED;;NORMS:KA-7;;STATUS:OK if no issues."
+        ),
+        "expected_dsl_keys": ["RED:VULN", "BLUE:STATUS"],
+    },
+]
+for r in roles:
+    print(json.dumps(r))
+PY_EOF
+        ;;
+
     e2e_parallel)
         log_dsl "TASK: e2e_parallel (API + Browser Use)"
         log_dsl ""
@@ -103,6 +216,8 @@ case "$TASK_TYPE" in
         log_dsl "ERROR: Unknown task type: $TASK_TYPE"
         echo ""
         echo "Available task types:"
+        echo "  emit-envelope <from> <to> - full <MULTIAGENT_LAUNCH> wrapper + JSONL body (gate --council)"
+        echo "  emit-prompts  <from> <to> - JSONL per-role council prompts only (ADR-003)"
         echo "  e2e_parallel       - API tests + Browser Use E2E in parallel"
         echo "  security_scan     - nexus-security + nexus-ciso in parallel"
         echo "  architecture_review - nexus-architect + nexus-cto in parallel"

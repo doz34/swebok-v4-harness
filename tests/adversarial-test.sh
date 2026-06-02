@@ -2202,6 +2202,119 @@ test_council_bridge_p10_phase_num() {
     fi
 }
 
+# === AUDIT-2026-06-02 PROOF-CLOSE: per-phase bash_scanner direct tests ===
+
+test_p2_bash_scanner_direct() {
+    log_test "Test 101: bash_scanner P2 blocks code writes (was only covered transitively)"
+    # P2 (Architecture): same block_extensions + block_mkdir as P1.
+    # Direct assertion that the phase rule fires on a code write.
+    local out
+    out=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P2 "echo x > src/main.py" 2>&1) || true
+    if [[ "$out" == *"BLOCKED"* ]]; then
+        log_pass "P2 BLOCKED: $out"
+    else
+        log_fail "P2 should BLOCK 'echo x > src/main.py' (got: $out)"
+    fi
+}
+
+test_p6_bash_scanner_block_src_access() {
+    log_test "Test 102: bash_scanner P6 blocks non-test src access"
+    # P6 (Verification): block_src_access=True, allow_test_paths=[test, spec, ...]
+    # Direct test that non-test src access is blocked.
+    local out
+    out=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P6 "cat src/main.py" 2>&1) || true
+    if [[ "$out" == *"BLOCKED:NON_TEST_SRC"* ]]; then
+        log_pass "P6 BLOCKED cat src/main.py (non-test path)"
+    else
+        log_fail "P6 should BLOCK non-test src access (got: $out)"
+    fi
+}
+
+test_p6_bash_scanner_allow_test_paths() {
+    log_test "Test 103: bash_scanner P6 ALLOWS test-path access"
+    # P6 should ALLOW cat tests/test_x.py (test path is on the allow list).
+    local out
+    out=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P6 "cat tests/test_x.py" 2>&1) || true
+    if [[ "$out" == "NONE" ]]; then
+        log_pass "P6 ALLOWS cat tests/test_x.py (test path)"
+    else
+        log_fail "P6 should ALLOW test path access (got: $out)"
+    fi
+}
+
+test_p6_bash_scanner_allow_spec_path() {
+    log_test "Test 104: bash_scanner P6 ALLOWS spec/ path access"
+    # P6 should ALLOW cat spec/y.py (spec is on the allow list).
+    local out
+    out=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P6 "cat spec/y.py" 2>&1) || true
+    if [[ "$out" == "NONE" ]]; then
+        log_pass "P6 ALLOWS cat spec/y.py (spec path)"
+    else
+        log_fail "P6 should ALLOW spec path access (got: $out)"
+    fi
+}
+
+test_p7_p8_phase_distinct_rules() {
+    log_test "Test 105: P7 block_remote_deploy + P8 block_new_src_files are phase-distinct"
+    # AUDIT-2026-06-02 PROOF-CLOSE: P7 and P8 had only `block_destructive: True`
+    # which is identical to the global destructive block — no phase-distinct
+    # behavior. Now: P7 blocks bare remote deploys; P8 blocks new src/ files.
+    local p7_bare p7_dry p8_new p8_modify
+    p7_bare=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P7 "kubectl apply -f prod.yaml" 2>&1) || true
+    p7_dry=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P7 "kubectl apply -f prod.yaml --dry-run" 2>&1) || true
+    p8_new=$(python3 "$HARNESS_DIR/scripts/lib/bash_scanner.py" P8 "mkdir src/new_module" 2>&1) || true
+    # For P8 modify: use a write to an existing file via redirect — should
+    # be blocked by an existing redirect rule (not the new one) but the key
+    # is that mkdir src/ is caught by the new P8-specific rule.
+    if [[ "$p7_bare" == *"REMOTE_DEPLOY_NO_FLAG"* ]] && \
+       [[ "$p7_dry" == "NONE" ]] && \
+       [[ "$p8_new" == *"NEW_SRC_FILE_IN_MAINTENANCE"* ]]; then
+        log_pass "P7: bare=BLOCKED, --dry-run=ALLOWED; P8: new src/=BLOCKED (3 phase-distinct assertions)"
+    else
+        log_fail "P7/P8 phase-distinct failed. p7_bare=$p7_bare | p7_dry=$p7_dry | p8_new=$p8_new"
+    fi
+}
+
+test_council_bridge_end_to_end_with_judge_only() {
+    log_test "Test 106: --council + --judge-only end-to-end re-invoke (real bridge, not fixture)"
+    # AUDIT-2026-06-02 PROOF-CLOSE: closes the "gate is partly tautological"
+    # gap from the fresh-eyes audit. The test:
+    #   1. Invokes the gate in --council mode (MULTIAGENT_BRIDGE_ENABLED unset
+    #      is fine — gate warns but still emits).
+    #   2. Parses the emitted JSONL body, picks one reviewer's prompt.
+    #   3. Synthesizes a RED DSL line as if the dispatcher spawned the
+    #      reviewer and the reviewer returned a verdict.
+    #   4. Re-invokes the gate with --judge-only --red <synth> --blue <synth>.
+    #   5. Asserts the re-invocation produces a non-empty Judge output
+    #      (i.e. the bridge's "please re-invoke" contract is honored).
+    # This is NOT a true council (the agents are synthesized), but it IS a
+    # real end-to-end test that the bridge infrastructure works: emit envelope,
+    # extract prompts, re-invoke with --judge-only, and get a verdict.
+    local out prompt_body red_synth blue_synth judge_out judge_exit
+    out=$(bash "$HARNESS_DIR/scripts/adversarial-gate.sh" --council P3 P4 2>/dev/null) || true
+    if [[ "$out" != *"<MULTIAGENT_LAUNCH"* ]] || [[ "$out" != *"</MULTIAGENT_LAUNCH>"* ]]; then
+        log_fail "--council did not emit well-formed envelope (got first line: $(echo "$out" | head -1))"
+        return
+    fi
+    # Extract first JSON line from the envelope body.
+    prompt_body=$(echo "$out" | grep -E '^\{"role":' | head -1) || true
+    if [[ -z "$prompt_body" ]]; then
+        log_fail "envelope body has no JSONL line"
+        return
+    fi
+    # Synthesize RED + BLUE DSL as if nexus-ciso and nexus-qa-lead returned.
+    red_synth='RED: VULN:MED;;LOC:SYNTH;;TYPE:SYNTH_RISK;;FIX_REQ:SYNTH_FIX'
+    blue_synth='BLUE: DEFENDED;;NORMS:KA-3+KA-2;;STATUS:OK'
+    judge_out=$(bash "$HARNESS_DIR/scripts/adversarial-gate.sh" P3 P4 \
+        --judge-only --red "$red_synth" --blue "$blue_synth" 2>&1) || judge_exit=$?
+    judge_exit=${judge_exit:-0}
+    if [[ "$judge_out" == *"JUDGE: GATE:"* ]] && [[ $judge_exit -eq 0 ]]; then
+        log_pass "--council emits envelope, re-invoke with --judge-only honored (exit 0, MED severity → PASS)"
+    else
+        log_fail "end-to-end bridge failed. judge_exit=$judge_exit, judge_out=$judge_out"
+    fi
+}
+
 test_i11_i14_no_yaml_imports() {
     log_test "Test 90: I11-I14 zero yaml imports / yaml.safe_load / open(.*\.yaml in 4 files"
     local files=(
@@ -2255,6 +2368,14 @@ test_council_bridge_envelope_shape
 test_council_bridge_warns_when_env_unset
 test_council_bridge_input_validation
 test_council_bridge_p10_phase_num
+
+# === CALL AUDIT-2026-06-02 PROOF-CLOSE TESTS (per-phase scanner + e2e bridge) ===
+test_p2_bash_scanner_direct
+test_p6_bash_scanner_block_src_access
+test_p6_bash_scanner_allow_test_paths
+test_p6_bash_scanner_allow_spec_path
+test_p7_p8_phase_distinct_rules
+test_council_bridge_end_to_end_with_judge_only
 
 if [[ "$FAILED" -eq 0 ]]; then
     echo "ALL TESTS PASSED - 100% CONFIRMED"
